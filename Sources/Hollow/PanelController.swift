@@ -5,9 +5,12 @@ final class PanelController {
     let panel = NotchPanel()
     let browser = BrowserView(frame: .zero)
     private var expanded = false
+    private var isClosing = false
     private var pinned = false
     private var hideWork: DispatchWorkItem?
-    var settingsWindowVisible = false
+    private var closeGeneration: UInt = 0
+    var settingsVisibilityHandler: (() -> Bool)?
+    private var settingsWindowVisible: Bool { settingsVisibilityHandler?() == true }
 
     init() {
         panel.contentView = browser
@@ -21,6 +24,8 @@ final class PanelController {
     func open() {
         guard !settingsWindowVisible, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         hideWork?.cancel()
+        closeGeneration &+= 1
+        isClosing = false
         pinned = false
         let notch = NotchGeometry.rect(on: screen)
         let width = min(screen.frame.width * 0.96, max(420, CGFloat(Settings.shared.panelWidth)))
@@ -46,32 +51,50 @@ final class PanelController {
             browser.animator().alphaValue = 1
         }
     }
-    func close() {
-        guard expanded else { return }
+    func close(completion: (() -> Void)? = nil) {
+        guard expanded else { completion?(); return }
         hideWork?.cancel()
-        expanded = false
         pinned = false
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { panel.orderOut(nil); return }
+        closeGeneration &+= 1
+        let generation = closeGeneration
+        expanded = false
+        isClosing = true
+        guard let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first else {
+            panel.orderOut(nil)
+            panel.ignoresMouseEvents = true
+            isClosing = false
+            completion?()
+            return
+        }
         let notch = NotchGeometry.rect(on: screen)
+        var completed = false
+        let finish: () -> Void = { [weak self] in
+            guard let self, !completed else { return }
+            completed = true
+            guard generation == self.closeGeneration else { completion?(); return }
+            guard !self.expanded else { completion?(); return }
+            self.isClosing = false
+            self.panel.orderOut(nil)
+            self.panel.ignoresMouseEvents = true
+            self.panel.alphaValue = 0
+            self.browser.alphaValue = 1
+            completion?()
+        }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.28
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.55, 0.0, 0.8, 0.15)
             panel.animator().setFrame(notch, display: true)
             browser.animator().alphaValue = 0.01
-        }, completionHandler: { [weak self] in
-            guard let self, !self.expanded else { return }
-            self.panel.orderOut(nil)
-            self.panel.ignoresMouseEvents = true
-            self.panel.alphaValue = 0
-            self.browser.alphaValue = 1
-        })
+        }, completionHandler: finish)
+        // Keep the panel state recoverable if AppKit drops the animation completion.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { finish() }
     }
     func hover(_ point: NSPoint) {
-        guard Settings.shared.hoverEnabled, !expanded, !settingsWindowVisible, !browser.isInElementFullscreen else { return }
+        guard Settings.shared.hoverEnabled, !expanded, !isClosing, !settingsWindowVisible, !browser.isInElementFullscreen else { return }
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         if NotchGeometry.rect(on: screen).insetBy(dx: -Settings.shared.tolerance, dy: -Settings.shared.tolerance).contains(point) {
             DispatchQueue.main.asyncAfter(deadline: .now() + Settings.shared.hoverDelay) { [weak self] in
-                guard let self, !self.expanded, !self.settingsWindowVisible, let s = NSScreen.main ?? NSScreen.screens.first,
+                guard let self, !self.expanded, !self.isClosing, !self.settingsWindowVisible, let s = NSScreen.main ?? NSScreen.screens.first,
                       NotchGeometry.rect(on: s).insetBy(dx: -Settings.shared.tolerance, dy: -Settings.shared.tolerance).contains(NSEvent.mouseLocation) else { return }
                 self.open()
             }

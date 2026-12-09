@@ -42,42 +42,77 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
     private static let fullscreenScript = #"""
     (() => {
       let active = null;
+      const className = '__hollow_element_fullscreen';
+      const ancestorName = '__hollow_fullscreen_ancestor';
       const notify = value => { try { window.webkit.messageHandlers.hollowFullscreen.postMessage(!!value); } catch (_) {} };
+      const dispatch = element => {
+        const target = element || document;
+        try { target.dispatchEvent(new Event('fullscreenchange', {bubbles:true})); } catch (_) {}
+        try { target.dispatchEvent(new Event('webkitfullscreenchange', {bubbles:true})); } catch (_) {}
+        if (target !== document) {
+          document.dispatchEvent(new Event('fullscreenchange', {bubbles:true}));
+          document.dispatchEvent(new Event('webkitfullscreenchange', {bubbles:true}));
+        }
+      };
+      const neutralizeAncestors = element => {
+        let node = element && element.parentElement;
+        while (node && node !== document.documentElement) { node.classList.add(ancestorName); node = node.parentElement; }
+      };
+      const clearAncestors = () => document.querySelectorAll('.' + ancestorName).forEach(node => node.classList.remove(ancestorName));
       const leave = () => {
         if (!active) return;
-        active.classList.remove('__hollow_element_fullscreen');
+        const old = active;
+        old.classList.remove(className);
         active = null;
         document.documentElement.classList.remove('__hollow_fullscreen_active');
-        document.dispatchEvent(new Event('fullscreenchange', {bubbles:true}));
-        document.dispatchEvent(new Event('webkitfullscreenchange', {bubbles:true}));
+        clearAncestors();
+        dispatch(old);
         notify(false);
+        try { if (old.tagName === 'IFRAME' && old.contentWindow) old.contentWindow.postMessage({__hollowExitFullscreen:true}, '*'); } catch (_) {}
+        try { if (window.parent !== window) window.parent.postMessage({__hollowFullscreen: false}, '*'); } catch (_) {}
       };
       const enter = element => {
         if (!element) return Promise.reject(new TypeError('Element required'));
         if (active && active !== element) leave();
         active = element;
-        active.classList.add('__hollow_element_fullscreen');
         document.documentElement.classList.add('__hollow_fullscreen_active');
-        document.dispatchEvent(new Event('fullscreenchange', {bubbles:true}));
-        document.dispatchEvent(new Event('webkitfullscreenchange', {bubbles:true}));
+        neutralizeAncestors(element);
+        element.classList.add(className);
+        dispatch(element);
         notify(true);
+        try { if (window.parent !== window) window.parent.postMessage({__hollowFullscreen: true}, '*'); } catch (_) {}
         return Promise.resolve();
       };
       const installStyle = () => {
-        const style = document.createElement('style');
-        style.textContent = '.__hollow_element_fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;z-index:2147483647!important;background:#000!important;object-fit:contain!important}';
-        document.documentElement.appendChild(style);
+        if (document.getElementById('__hollow_fullscreen_style')) return;
+        const style = document.createElement('style'); style.id = '__hollow_fullscreen_style';
+        style.textContent = 'html.__hollow_fullscreen_active,html.__hollow_fullscreen_active body{overflow:hidden!important}.' + ancestorName + '{transform:none!important;filter:none!important;perspective:none!important;contain:none!important;overflow:visible!important;z-index:auto!important}.' + className + '{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;z-index:2147483647!important;background:#000!important;object-fit:contain!important}';
+        (document.documentElement || document.head).appendChild(style);
       };
-      if (document.documentElement) installStyle();
-      else document.addEventListener('DOMContentLoaded', installStyle, {once:true});
+      if (document.documentElement) installStyle(); else document.addEventListener('DOMContentLoaded', installStyle, {once:true});
       try { Object.defineProperty(Element.prototype, 'requestFullscreen', {configurable:true,value:function(){return enter(this)}}); } catch (_) {}
       try { Object.defineProperty(Element.prototype, 'webkitRequestFullscreen', {configurable:true,value:function(){return enter(this)}}); } catch (_) {}
-      try { Object.defineProperty(HTMLVideoElement.prototype, 'webkitEnterFullscreen', {configurable:true,value:function(){enter(this)}}); } catch (_) {}
-      try { Object.defineProperty(Document.prototype, 'exitFullscreen', {configurable:true,value:function(){leave();return Promise.resolve()}}); } catch (_) {}
-      try { Object.defineProperty(Document.prototype, 'webkitExitFullscreen', {configurable:true,value:function(){leave()}}); } catch (_) {}
-      try { Object.defineProperty(Document.prototype, 'fullscreenElement', {configurable:true,get:function(){return active}}); } catch (_) {}
-      try { Object.defineProperty(Document.prototype, 'webkitFullscreenElement', {configurable:true,get:function(){return active}}); } catch (_) {}
+      try { Object.defineProperty(Element.prototype, 'webkitRequestFullScreen', {configurable:true,value:function(){return enter(this)}}); } catch (_) {}
+      if (window.HTMLVideoElement) {
+        try { Object.defineProperty(HTMLVideoElement.prototype, 'webkitEnterFullscreen', {configurable:true,value:function(){enter(this)}}); } catch (_) {}
+        try { Object.defineProperty(HTMLVideoElement.prototype, 'webkitEnterFullScreen', {configurable:true,value:function(){enter(this)}}); } catch (_) {}
+      }
+      const exit = function(){leave();return Promise.resolve()};
+      for (const name of ['exitFullscreen','webkitExitFullscreen','webkitCancelFullScreen']) { try { Object.defineProperty(Document.prototype, name, {configurable:true,value:exit}); } catch (_) {} }
+      for (const name of ['fullscreenElement','webkitFullscreenElement','webkitCurrentFullScreenElement']) { try { Object.defineProperty(Document.prototype, name, {configurable:true,get:function(){return active}}); } catch (_) {} }
+      try { Object.defineProperty(Document.prototype, 'fullscreenEnabled', {configurable:true,get:function(){return true}}); } catch (_) {}
+      try { Object.defineProperty(Document.prototype, 'webkitFullscreenEnabled', {configurable:true,get:function(){return true}}); } catch (_) {}
       try { Object.defineProperty(Document.prototype, 'webkitIsFullScreen', {configurable:true,get:function(){return !!active}}); } catch (_) {}
+      window.addEventListener('message', event => {
+        if (!event.data || !event.source) return;
+        if (event.data.__hollowExitFullscreen === true && event.source === window.parent) { leave(); return; }
+        const frame = Array.from(document.querySelectorAll('iframe')).find(item => item.contentWindow === event.source);
+        if (!frame) return;
+        if (event.data.__hollowExitFullscreen === true) { leave(); return; }
+        if (typeof event.data.__hollowFullscreen === 'boolean') {
+          if (event.data.__hollowFullscreen) enter(frame); else if (active === frame) leave();
+        }
+      });
       document.addEventListener('keydown', event => { if (event.key === 'Escape' && active) { event.preventDefault(); event.stopImmediatePropagation(); leave(); } }, true);
     })();
     """#
@@ -158,6 +193,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
     private static func makeConfiguration(persistCookies: Bool, handler: WKScriptMessageHandler?) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = persistCookies ? .default() : .nonPersistent()
+        config.preferences.isElementFullscreenEnabled = false
         let controller = WKUserContentController()
         let script = WKUserScript(source: fullscreenScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         controller.addUserScript(script)
@@ -387,13 +423,14 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
             guard let self else { return }
             self.isInElementFullscreen = active
             self.exitTimer?.cancel()
+            if (active) { self.exitTimer = nil }
             self.needsLayout = true
             self.layoutSubtreeIfNeeded()
         }
     }
     func exitElementFullscreen() {
         guard isInElementFullscreen else { return }
-        webView.evaluateJavaScript("document.exitFullscreen && document.exitFullscreen(); document.webkitExitFullscreen && document.webkitExitFullscreen();")
+        webView.evaluateJavaScript("document.exitFullscreen && document.exitFullscreen(); document.webkitExitFullscreen && document.webkitExitFullscreen(); document.querySelectorAll('iframe').forEach(f => { try { f.contentWindow.postMessage({__hollowExitFullscreen:true}, '*'); } catch (_) {} });")
     }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }; return nil

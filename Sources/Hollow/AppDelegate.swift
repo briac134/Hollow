@@ -12,8 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyLaunchSettings()
         panelController = PanelController()
-        panelController.browser.settingsPresentationHandler = { [weak self] in self?.panelController.settingsWindowVisible ?? false }
-        settingsWindow.onClose = { [weak self] in self?.panelController.settingsWindowVisible = false }
+        panelController.browser.settingsPresentationHandler = { [weak self] in self?.settingsWindow.isVisible ?? false }
+        panelController.settingsVisibilityHandler = { [weak self] in self?.settingsWindow.isVisible ?? false }
+        settingsWindow.onClose = { [weak self] in self?.applyActivationPolicy() }
         hoverMonitor = HoverMonitor(controller: panelController)
         hotKey = HotKey { [weak self] in self?.panelController.toggle() }
         settingsObserver = NotificationCenter.default.addObserver(forName: .hollowSettingsChanged, object: nil, queue: .main) { [weak self] _ in self?.applyLaunchSettings() }
@@ -21,8 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMainMenu()
         updateStatusItem()
     }
+    private func applyActivationPolicy() {
+        NSApp.setActivationPolicy(Settings.shared.showDockIcon || settingsWindow.isVisible ? .regular : .accessory)
+    }
     private func applyLaunchSettings() {
-        NSApp.setActivationPolicy(Settings.shared.showDockIcon ? .regular : .accessory)
+        applyActivationPolicy()
         if #available(macOS 13.0, *) {
             do {
                 if Settings.shared.launchAtLogin {
@@ -71,8 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = main
     }
     @objc private func togglePanel() { panelController.toggle() }
-    @objc private func openSettings(_ sender: Any?) { panelController.settingsWindowVisible = true; panelController.close(); settingsWindow.show() }
-    @objc private func openSettingsNotification(_ notification: Notification) { panelController.settingsWindowVisible = true; panelController.close(); settingsWindow.show() }
+    @objc private func openSettings(_ sender: Any?) {
+        panelController.close { [weak self] in self?.settingsWindow.show() }
+    }
+    @objc private func openSettingsNotification(_ notification: Notification) { openSettings(nil) }
     @objc private func terminateApp(_ sender: Any?) { NSApp.terminate(nil) }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { .terminateNow }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

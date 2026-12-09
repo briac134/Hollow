@@ -8,15 +8,26 @@ private final class FlippedDocumentView: NSView {
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var controls: [String: NSControl] = [:]
+    var isVisible: Bool { window?.isVisible == true }
     var onClose: (() -> Void)?
 
     func show() {
-        if let window { NSApp.activate(ignoringOtherApps: true); window.level = .statusBar + 2; window.makeKeyAndOrderFront(nil); return }
+        if let window {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            NSApp.activate(ignoringOtherApps: true)
+            window.level = .statusBar + 2
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+            return
+        }
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = "Hollow Settings"
         w.level = .statusBar + 2
         w.minSize = CGSize(width: 520, height: 420)
-        w.center()
+        let targetScreen = NSScreen.main ?? NSScreen.screens.first
+        if let targetScreen {
+            w.setFrameOrigin(NSPoint(x: targetScreen.visibleFrame.midX - w.frame.width / 2, y: targetScreen.visibleFrame.midY - w.frame.height / 2))
+        } else { w.center() }
         w.isReleasedWhenClosed = false
         w.delegate = self
         controls.removeAll()
@@ -81,6 +92,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window = w
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
+        w.orderFrontRegardless()
     }
 
     private func addSection(_ title: String, to stack: NSStackView) {
