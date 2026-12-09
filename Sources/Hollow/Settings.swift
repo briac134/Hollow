@@ -19,8 +19,8 @@ final class Settings {
     var hoverDelay: Double { get { defaults.object(forKey: "hoverDelay") as? Double ?? 0.15 } set { defaults.set(newValue, forKey: "hoverDelay"); changed() } }
     var hideDelay: Double { get { defaults.object(forKey: "hideDelay") as? Double ?? 0.3 } set { defaults.set(newValue, forKey: "hideDelay"); changed() } }
     var tolerance: Double { get { defaults.object(forKey: "tolerance") as? Double ?? 16 } set { defaults.set(newValue, forKey: "tolerance"); changed() } }
-    var panelWidth: Double { get { defaults.object(forKey: "panelWidth") as? Double ?? 680 } set { defaults.set(newValue, forKey: "panelWidth"); changed() } }
-    var panelHeight: Double { get { defaults.object(forKey: "panelHeight") as? Double ?? 440 } set { defaults.set(newValue, forKey: "panelHeight"); changed() } }
+    var panelWidth: Double { get { defaults.object(forKey: "panelWidth") as? Double ?? Double((NSScreen.main?.frame.width ?? 1200) * 0.85) } set { defaults.set(newValue, forKey: "panelWidth"); changed() } }
+    var panelHeight: Double { get { defaults.object(forKey: "panelHeight") as? Double ?? Double((NSScreen.main?.frame.height ?? 900) * 0.85) } set { defaults.set(newValue, forKey: "panelHeight"); changed() } }
     var cornerRadius: Double { get { defaults.object(forKey: "cornerRadius") as? Double ?? 22 } set { defaults.set(newValue, forKey: "cornerRadius"); changed() } }
     var opacity: Double { get { defaults.object(forKey: "opacity") as? Double ?? 1 } set { defaults.set(newValue, forKey: "opacity"); changed() } }
     var backgroundColor: String { get { defaults.string(forKey: "backgroundColor") ?? "#000000" } set { defaults.set(newValue, forKey: "backgroundColor"); changed() } }

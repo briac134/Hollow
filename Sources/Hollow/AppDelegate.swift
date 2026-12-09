@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyLaunchSettings()
         panelController = PanelController()
+        panelController.browser.settingsPresentationHandler = { [weak self] in self?.panelController.settingsWindowVisible ?? false }
+        settingsWindow.onClose = { [weak self] in self?.panelController.settingsWindowVisible = false }
         hoverMonitor = HoverMonitor(controller: panelController)
         hotKey = HotKey { [weak self] in self?.panelController.toggle() }
         settingsObserver = NotificationCenter.default.addObserver(forName: .hollowSettingsChanged, object: nil, queue: .main) { [weak self] _ in self?.applyLaunchSettings() }
@@ -54,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     private func installMainMenu() {
         let main = NSMenu()
-        let appRoot = NSMenuItem(); main.addItem(appRoot)
+        let appRoot = NSMenuItem(); appRoot.title = "Hollow"; main.addItem(appRoot)
         let app = NSMenu(); appRoot.submenu = app
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ",")
         settings.target = self; app.addItem(settings)
@@ -69,8 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = main
     }
     @objc private func togglePanel() { panelController.toggle() }
-    @objc private func openSettings(_ sender: Any?) { settingsWindow.show() }
-    @objc private func openSettingsNotification(_ notification: Notification) { settingsWindow.show() }
+    @objc private func openSettings(_ sender: Any?) { panelController.settingsWindowVisible = true; panelController.close(); settingsWindow.show() }
+    @objc private func openSettingsNotification(_ notification: Notification) { panelController.settingsWindowVisible = true; panelController.close(); settingsWindow.show() }
     @objc private func terminateApp(_ sender: Any?) { NSApp.terminate(nil) }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply { .terminateNow }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

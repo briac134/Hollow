@@ -28,7 +28,7 @@ final class NotchPanel: NSPanel {
         let h = content.bounds.height
         let shoulder: CGFloat = min(34, w / 5)
         let drop: CGFloat = min(14, h / 12)
-        let radius: CGFloat = min(30, h / 8)
+        let radius: CGFloat = min(24, h / 8)
         let path = CGMutablePath()
         path.move(to: CGPoint(x: 0, y: h - drop))
         path.addCurve(to: CGPoint(x: shoulder, y: h), control1: CGPoint(x: shoulder * 0.65, y: h - drop), control2: CGPoint(x: shoulder * 0.55, y: h))

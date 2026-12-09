@@ -7,6 +7,7 @@ final class PanelController {
     private var expanded = false
     private var pinned = false
     private var hideWork: DispatchWorkItem?
+    var settingsWindowVisible = false
 
     init() {
         panel.contentView = browser
@@ -18,12 +19,12 @@ final class PanelController {
     }
     func toggle() { if expanded { close() } else { open() } }
     func open() {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        guard !settingsWindowVisible, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         hideWork?.cancel()
         pinned = false
         let notch = NotchGeometry.rect(on: screen)
-        let width = CGFloat(Settings.shared.panelWidth)
-        let height = CGFloat(Settings.shared.panelHeight)
+        let width = min(screen.frame.width * 0.96, max(420, CGFloat(Settings.shared.panelWidth)))
+        let height = min(screen.frame.height * 0.96, max(260, CGFloat(Settings.shared.panelHeight)))
         let target = CGRect(x: notch.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
         let from = panel.isVisible ? panel.frame : notch
         panel.contentView = browser
@@ -66,18 +67,18 @@ final class PanelController {
         })
     }
     func hover(_ point: NSPoint) {
-        guard Settings.shared.hoverEnabled, !expanded, !browser.isInElementFullscreen else { return }
+        guard Settings.shared.hoverEnabled, !expanded, !settingsWindowVisible, !browser.isInElementFullscreen else { return }
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         if NotchGeometry.rect(on: screen).insetBy(dx: -Settings.shared.tolerance, dy: -Settings.shared.tolerance).contains(point) {
             DispatchQueue.main.asyncAfter(deadline: .now() + Settings.shared.hoverDelay) { [weak self] in
-                guard let self, !self.expanded, let s = NSScreen.main ?? NSScreen.screens.first,
+                guard let self, !self.expanded, !self.settingsWindowVisible, let s = NSScreen.main ?? NSScreen.screens.first,
                       NotchGeometry.rect(on: s).insetBy(dx: -Settings.shared.tolerance, dy: -Settings.shared.tolerance).contains(NSEvent.mouseLocation) else { return }
                 self.open()
             }
         }
     }
     func pointerMoved(_ point: NSPoint) {
-        guard expanded, Settings.shared.hideOnMouseExit, !browser.isInElementFullscreen,
+        guard expanded, !settingsWindowVisible, Settings.shared.hideOnMouseExit, !browser.isInElementFullscreen,
               !panel.frame.contains(point) else { return }
         browser.pointerMovedOutsidePanel()
     }
@@ -85,7 +86,13 @@ final class PanelController {
     @objc private func closePanel() { close() }
     @objc private func settingsChanged(_ notification: Notification) {
         applyAppearance()
-        if expanded { open() }
+        guard expanded, let screen = panel.screen ?? NSScreen.main ?? NSScreen.screens.first else { return }
+        let notch = NotchGeometry.rect(on: screen)
+        let width = min(screen.frame.width * 0.96, max(420, CGFloat(Settings.shared.panelWidth)))
+        let height = min(screen.frame.height * 0.96, max(260, CGFloat(Settings.shared.panelHeight)))
+        let target = CGRect(x: notch.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
+        panel.setFrame(target, display: true)
+        browser.needsLayout = true
     }
     private func applyAppearance() {
         let color = Self.color(from: Settings.shared.backgroundColor)

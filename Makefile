@@ -1,5 +1,5 @@
 APP=Hollow
-VERSION=0.3.0
+VERSION=0.4.0
 
 .PHONY: build app run install clean zip
 build:

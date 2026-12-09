@@ -8,11 +8,13 @@ private final class FlippedDocumentView: NSView {
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var controls: [String: NSControl] = [:]
+    var onClose: (() -> Void)?
 
     func show() {
-        if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
+        if let window { NSApp.activate(ignoringOtherApps: true); window.level = .statusBar + 2; window.makeKeyAndOrderFront(nil); return }
         let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = "Hollow Settings"
+        w.level = .statusBar + 2
         w.minSize = CGSize(width: 520, height: 420)
         w.center()
         w.isReleasedWhenClosed = false
@@ -32,8 +34,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         addToggle("Show menu bar icon", key: "menuBar", value: Settings.shared.showMenuBarIcon, to: root)
         addToggle("Launch at login (macOS 13+)", key: "launch", value: Settings.shared.launchAtLogin, to: root)
         addSection("Appearance", to: root)
-        addSlider("Panel width", key: "width", value: Settings.shared.panelWidth, min: 420, max: 1100, to: root)
-        addSlider("Panel height", key: "height", value: Settings.shared.panelHeight, min: 260, max: 900, to: root)
+        addSlider("Panel width", key: "width", value: Settings.shared.panelWidth, min: 420, max: (NSScreen.main?.frame.width ?? 1200) * 0.96, to: root)
+        addSlider("Panel height", key: "height", value: Settings.shared.panelHeight, min: 260, max: (NSScreen.main?.frame.height ?? 900) * 0.96, to: root)
         addSlider("Bottom corner radius", key: "radius", value: Settings.shared.cornerRadius, min: 8, max: 40, to: root)
         addSlider("Panel opacity", key: "opacity", value: Settings.shared.opacity, min: 0.35, max: 1, to: root)
         let color = addText("Background color (hex)", key: "color", value: Settings.shared.backgroundColor, placeholder: "#000000", to: root)
@@ -77,8 +79,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             root.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -56)
         ])
         window = w
-        w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
     }
 
     private func addSection(_ title: String, to stack: NSStackView) {
@@ -151,5 +153,5 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         else if controls["home"] === sender { Settings.shared.homePage = sender.stringValue }
         else if controls["customSearch"] === sender { Settings.shared.customSearchURL = sender.stringValue }
     }
-    func windowWillClose(_ notification: Notification) { window = nil; controls.removeAll() }
+    func windowWillClose(_ notification: Notification) { window = nil; controls.removeAll(); onClose?() }
 }
