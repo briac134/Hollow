@@ -3,47 +3,141 @@ import WebKit
 
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+    private var controls: [String: NSControl] = [:]
+
     func show() {
         if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
-        let w = NSWindow(contentRect: CGRect(x: 0,y: 0,width: 500,height: 470), styleMask: [.titled,.closable], backing: .buffered, defer: false)
-        w.title = "Réglages de Hollow"; w.center(); w.isReleasedWhenClosed = false; w.delegate = self
-        let root = NSStackView(); root.orientation = .vertical; root.alignment = .leading; root.spacing = 13; root.edgeInsets = NSEdgeInsets(top: 22,left: 22,bottom: 22,right: 22)
-        let title = NSTextField(labelWithString: "Général & déclenchement"); title.font = .boldSystemFont(ofSize: 18); root.addArrangedSubview(title)
-        root.addArrangedSubview(toggle("Afficher l’icône du Dock", key: "dock"))
-        root.addArrangedSubview(toggle("Afficher la barre d’encoche au repos", key: "idle"))
-        root.addArrangedSubview(toggle("Ouvrir au survol", key: "hover"))
-        root.addArrangedSubview(toggle("Raccourci ⌥Espace", key: "hotkey"))
-        root.addArrangedSubview(toggle("Épingler au clic", key: "pin"))
-        root.addArrangedSubview(toggle("Activer les onglets (aperçu)", key: "tabs"))
-        root.addArrangedSubview(label("Largeur du panneau")); root.addArrangedSubview(slider(450, 1100, Settings.shared.panelWidth, #selector(widthChanged)))
-        root.addArrangedSubview(label("Hauteur du panneau")); root.addArrangedSubview(slider(250, 800, Settings.shared.panelHeight, #selector(heightChanged)))
-        let engine = NSPopUpButton(); engine.addItems(withTitles: ["Google","DuckDuckGo","Bing","Brave","Ecosia"]); engine.selectItem(withTitle: Settings.shared.searchEngine); engine.target = self; engine.action = #selector(engineChanged(_:)); root.addArrangedSubview(engine)
-        let home = NSTextField(string: Settings.shared.homePage); home.placeholderString = "Page d’accueil (about:blank)"; home.target = self; home.action = #selector(homeChanged(_:)); root.addArrangedSubview(home)
-        root.addArrangedSubview(toggle("JavaScript activé", key: "js"))
-        let clear = NSButton(title: "Effacer les données de navigation…", target: self, action: #selector(clearData)); root.addArrangedSubview(clear)
-        let scroll = NSScrollView(); scroll.documentView = root; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; w.contentView = scroll
-        window = w; w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 700), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        w.title = "Hollow Settings"
+        w.center()
+        w.isReleasedWhenClosed = false
+        w.delegate = self
+        controls.removeAll()
+        let root = NSStackView()
+        root.orientation = .vertical
+        root.alignment = .leading
+        root.spacing = 14
+        root.edgeInsets = NSEdgeInsets(top: 24, left: 28, bottom: 28, right: 28)
+        root.translatesAutoresizingMaskIntoConstraints = false
+        let heading = NSTextField(labelWithString: "Settings")
+        heading.font = .systemFont(ofSize: 24, weight: .semibold)
+        root.addArrangedSubview(heading)
+        addSection("General", to: root)
+        addToggle("Show Dock icon", key: "dock", value: Settings.shared.showDockIcon, to: root)
+        addToggle("Show menu bar icon", key: "menuBar", value: Settings.shared.showMenuBarIcon, to: root)
+        addToggle("Launch at login (macOS 13+)", key: "launch", value: Settings.shared.launchAtLogin, to: root)
+        addSection("Appearance", to: root)
+        addSlider("Panel width", key: "width", value: Settings.shared.panelWidth, min: 420, max: 1100, to: root)
+        addSlider("Panel height", key: "height", value: Settings.shared.panelHeight, min: 260, max: 900, to: root)
+        addSlider("Bottom corner radius", key: "radius", value: Settings.shared.cornerRadius, min: 8, max: 40, to: root)
+        addSlider("Panel opacity", key: "opacity", value: Settings.shared.opacity, min: 0.35, max: 1, to: root)
+        let color = addText("Background color (hex)", key: "color", value: Settings.shared.backgroundColor, placeholder: "#000000", to: root)
+        color.target = self; color.action = #selector(textChanged(_:))
+        addSection("Behavior", to: root)
+        addToggle("Open on hover", key: "hover", value: Settings.shared.hoverEnabled, to: root)
+        addSlider("Hover delay (seconds)", key: "hoverDelay", value: Settings.shared.hoverDelay, min: 0, max: 1, to: root)
+        addSlider("Hide delay (seconds)", key: "hideDelay", value: Settings.shared.hideDelay, min: 0, max: 5, to: root)
+        addToggle("Hide when pointer leaves panel", key: "mouseExit", value: Settings.shared.hideOnMouseExit, to: root)
+        addToggle("Enable ⌥ Space shortcut", key: "hotkey", value: Settings.shared.hotkeyEnabled, to: root)
+        addSection("Browser", to: root)
+        let engine = NSPopUpButton()
+        engine.addItems(withTitles: ["Google", "DuckDuckGo", "Bing", "Custom"])
+        engine.selectItem(withTitle: Settings.shared.searchEngine)
+        engine.target = self; engine.action = #selector(engineChanged(_:)); engine.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        addLabeled("Search engine", control: engine, to: root)
+        let custom = addText("Custom search URL (%@ query)", key: "customSearch", value: Settings.shared.customSearchURL, placeholder: "https://example.com/?q=%@", to: root)
+        custom.target = self; custom.action = #selector(textChanged(_:))
+        let home = addText("Home page", key: "home", value: Settings.shared.homePage, placeholder: "about:blank or https://…", to: root)
+        home.target = self; home.action = #selector(textChanged(_:))
+        addToggle("Enable tabs", key: "tabs", value: Settings.shared.tabsEnabled, to: root)
+        addToggle("Persist cookies and site data", key: "cookies", value: Settings.shared.persistCookies, to: root)
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = root
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        w.contentView = scroll
+        NSLayoutConstraint.activate([
+            root.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            root.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            root.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            root.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            root.bottomAnchor.constraint(equalTo: scroll.contentView.bottomAnchor)
+        ])
+        window = w
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
-    private func label(_ text: String) -> NSTextField { NSTextField(labelWithString: text) }
-    private func toggle(_ text: String, key: String) -> NSButton {
-        let b = NSButton(checkboxWithTitle: text, target: self, action: #selector(toggleChanged(_:))); b.identifier = NSUserInterfaceItemIdentifier(key)
-        let value: Bool
-        switch key { case "dock": value = Settings.shared.showDockIcon; case "idle": value = Settings.shared.idleBar; case "hover": value = Settings.shared.hoverEnabled; case "hotkey": value = Settings.shared.hotkeyEnabled; case "pin": value = Settings.shared.clickToPin; case "tabs": value = Settings.shared.tabsEnabled; default: value = Settings.shared.javaScript }
-        b.state = value ? .on : .off; return b
+
+    private func addSection(_ title: String, to stack: NSStackView) {
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
+        label.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(label)
     }
-    private func slider(_ min: Double,_ max: Double,_ val: Double,_ action: Selector) -> NSSlider { let s = NSSlider(value: val, minValue: min, maxValue: max, target: self, action: action); s.widthAnchor.constraint(equalToConstant: 440).isActive = true; return s }
+    private func addToggle(_ title: String, key: String, value: Bool, to stack: NSStackView) {
+        let b = NSButton(checkboxWithTitle: title, target: self, action: #selector(toggleChanged(_:)))
+        b.identifier = NSUserInterfaceItemIdentifier(key)
+        b.state = value ? .on : .off
+        stack.addArrangedSubview(b)
+        controls[key] = b
+    }
+    private func addSlider(_ title: String, key: String, value: Double, min: Double, max: Double, to stack: NSStackView) {
+        let label = NSTextField(labelWithString: "\(title) · \(String(format: "%.2g", value))")
+        let slider = NSSlider(value: value, minValue: min, maxValue: max, target: self, action: #selector(sliderChanged(_:)))
+        slider.identifier = NSUserInterfaceItemIdentifier(key)
+        slider.widthAnchor.constraint(equalToConstant: 460).isActive = true
+        stack.addArrangedSubview(label)
+        stack.addArrangedSubview(slider)
+        controls[key] = slider
+        controls["label_\(key)"] = label
+    }
+    @discardableResult private func addText(_ title: String, key: String, value: String, placeholder: String, to stack: NSStackView) -> NSTextField {
+        let label = NSTextField(labelWithString: title)
+        let field = NSTextField(string: value)
+        field.placeholderString = placeholder
+        field.widthAnchor.constraint(equalToConstant: 460).isActive = true
+        stack.addArrangedSubview(label)
+        stack.addArrangedSubview(field)
+        controls[key] = field
+        return field
+    }
+    private func addLabeled(_ title: String, control: NSView, to stack: NSStackView) {
+        stack.addArrangedSubview(NSTextField(labelWithString: title))
+        stack.addArrangedSubview(control)
+    }
     @objc private func toggleChanged(_ sender: NSButton) {
-        let value = sender.state == .on
-        switch sender.identifier?.rawValue { case "dock": Settings.shared.showDockIcon = value; NSApp.setActivationPolicy(value ? .regular : .accessory); case "idle": Settings.shared.idleBar = value; case "hover": Settings.shared.hoverEnabled = value; case "hotkey": Settings.shared.hotkeyEnabled = value; case "pin": Settings.shared.clickToPin = value; case "tabs": Settings.shared.tabsEnabled = value; default: Settings.shared.javaScript = value }
+        let on = sender.state == .on
+        switch sender.identifier?.rawValue {
+        case "dock": Settings.shared.showDockIcon = on
+        case "menuBar": Settings.shared.showMenuBarIcon = on
+        case "launch": Settings.shared.launchAtLogin = on
+        case "hover": Settings.shared.hoverEnabled = on
+        case "mouseExit": Settings.shared.hideOnMouseExit = on
+        case "hotkey": Settings.shared.hotkeyEnabled = on
+        case "tabs": Settings.shared.tabsEnabled = on
+        case "cookies": Settings.shared.persistCookies = on
+        default: break
+        }
     }
-    @objc private func widthChanged(_ s: NSSlider) { Settings.shared.panelWidth = s.doubleValue }
-    @objc private func heightChanged(_ s: NSSlider) { Settings.shared.panelHeight = s.doubleValue }
-    @objc private func engineChanged(_ b: NSPopUpButton) { Settings.shared.searchEngine = b.titleOfSelectedItem ?? "Google" }
-    @objc private func homeChanged(_ f: NSTextField) { Settings.shared.homePage = f.stringValue }
-    @objc private func clearData() {
-        let alert = NSAlert(); alert.messageText = "Effacer les données web ?"; alert.informativeText = "Les cookies, caches et données de sites seront supprimés."; alert.addButton(withTitle: "Effacer"); alert.addButton(withTitle: "Annuler")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let types = WKWebsiteDataStore.allWebsiteDataTypes(); WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: Date.distantPast) {}
+    @objc private func sliderChanged(_ sender: NSSlider) {
+        guard let key = sender.identifier?.rawValue else { return }
+        if let label = controls["label_\(key)"] as? NSTextField, let original = label.stringValue.components(separatedBy: " · ").first { label.stringValue = "\(original) · \(String(format: "%.2g", sender.doubleValue))" }
+        switch key {
+        case "width": Settings.shared.panelWidth = sender.doubleValue
+        case "height": Settings.shared.panelHeight = sender.doubleValue
+        case "radius": Settings.shared.cornerRadius = sender.doubleValue
+        case "opacity": Settings.shared.opacity = sender.doubleValue
+        case "hoverDelay": Settings.shared.hoverDelay = sender.doubleValue
+        case "hideDelay": Settings.shared.hideDelay = sender.doubleValue
+        default: break
+        }
     }
-    func windowWillClose(_ notification: Notification) { window = nil }
+    @objc private func engineChanged(_ sender: NSPopUpButton) { Settings.shared.searchEngine = sender.titleOfSelectedItem ?? "Google" }
+    @objc private func textChanged(_ sender: NSTextField) {
+        if controls["color"] === sender { Settings.shared.backgroundColor = sender.stringValue }
+        else if controls["home"] === sender { Settings.shared.homePage = sender.stringValue }
+        else if controls["customSearch"] === sender { Settings.shared.customSearchURL = sender.stringValue }
+    }
+    func windowWillClose(_ notification: Notification) { window = nil; controls.removeAll() }
 }

@@ -1,50 +1,102 @@
 import AppKit
+import QuartzCore
 
 final class PanelController {
     let panel = NotchPanel()
     let browser = BrowserView(frame: .zero)
     private var expanded = false
     private var pinned = false
-    private var idleView = NSView()
+    private var hideWork: DispatchWorkItem?
+
     init() {
         panel.contentView = browser
+        browser.autoresizingMask = [.width, .height]
         browser.frame = CGRect(x: 0, y: 0, width: 680, height: 440)
-        idleView.wantsLayer = true; idleView.layer?.backgroundColor = NSColor.black.cgColor; idleView.layer?.cornerRadius = 10
-        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged), name: .hollowSettingsChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: .hollowSettingsChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(closePanel), name: .hollowEscape, object: nil)
-        placeIdleBar()
+        applyAppearance()
     }
     func toggle() { if expanded { close() } else { open() } }
     func open() {
-        guard let screen = NSScreen.screens.first else { return }
-        expanded = true; pinned = false
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        hideWork?.cancel()
+        pinned = false
         let notch = NotchGeometry.rect(on: screen)
-        let width = CGFloat(Settings.shared.panelWidth), height = CGFloat(Settings.shared.panelHeight)
-        let target = CGRect(x: notch.midX-width/2, y: screen.frame.maxY-height, width: width, height: height)
+        let width = CGFloat(Settings.shared.panelWidth)
+        let height = CGFloat(Settings.shared.panelHeight)
+        let target = CGRect(x: notch.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
+        let from = panel.isVisible ? panel.frame : notch
         panel.contentView = browser
-        panel.setFrame(target, display: true, animate: true); panel.orderFrontRegardless(); NSApp.activate(ignoringOtherApps: true); panel.makeKey()
-        browser.needsLayout = true
+        panel.ignoresMouseEvents = false
+        panel.alphaValue = 1
+        panel.setFrame(from, display: false)
+        panel.orderFrontRegardless()
+        expanded = true
+        applyAppearance()
+        browser.alphaValue = 0.01
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKey()
         if browser.webView.url == nil { browser.loadHome() }
+        browser.needsLayout = true
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.36
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1.0)
+            panel.animator().setFrame(target, display: true)
+            browser.animator().alphaValue = 1
+        }
     }
-    func close() { expanded = false; pinned = false; panel.orderOut(nil); placeIdleBar() }
+    func close() {
+        guard expanded else { return }
+        hideWork?.cancel()
+        expanded = false
+        pinned = false
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { panel.orderOut(nil); return }
+        let notch = NotchGeometry.rect(on: screen)
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.28
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.55, 0.0, 0.8, 0.15)
+            panel.animator().setFrame(notch, display: true)
+            browser.animator().alphaValue = 0.01
+        }, completionHandler: { [weak self] in
+            guard let self, !self.expanded else { return }
+            self.panel.orderOut(nil)
+            self.panel.ignoresMouseEvents = true
+            self.panel.alphaValue = 0
+            self.browser.alphaValue = 1
+        })
+    }
     func hover(_ point: NSPoint) {
         guard Settings.shared.hoverEnabled, !expanded else { return }
-        guard let screen = NSScreen.screens.first else { return }
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         if NotchGeometry.rect(on: screen).insetBy(dx: -Settings.shared.tolerance, dy: -Settings.shared.tolerance).contains(point) {
             DispatchQueue.main.asyncAfter(deadline: .now() + Settings.shared.hoverDelay) { [weak self] in
-                guard let self, let s = NSScreen.screens.first, NotchGeometry.rect(on: s).insetBy(dx: -Settings.shared.tolerance, dy: -Settings.shared.tolerance).contains(NSEvent.mouseLocation) else { return }; self.open()
+                guard let self, !self.expanded, let s = NSScreen.main ?? NSScreen.screens.first,
+                      NotchGeometry.rect(on: s).insetBy(dx: -Settings.shared.tolerance, dy: -Settings.shared.tolerance).contains(NSEvent.mouseLocation) else { return }
+                self.open()
             }
         }
     }
     func pin() { pinned = true }
     @objc private func closePanel() { close() }
-    @objc private func settingsChanged() { placeIdleBar(); if expanded { open() } }
-    private func placeIdleBar() {
-        guard !expanded, Settings.shared.idleBar, let screen = NSScreen.screens.first else { idleView.removeFromSuperview(); return }
-        let r = NotchGeometry.rect(on: screen)
-        idleView.frame = CGRect(x: r.minX, y: r.maxY-8, width: r.width, height: 8)
-        if panel.contentView !== idleView { panel.contentView = idleView }
-        panel.setFrame(idleView.frame, display: true); panel.orderFrontRegardless()
+    @objc private func settingsChanged(_ notification: Notification) {
+        applyAppearance()
+        if expanded { open() }
+    }
+    private func applyAppearance() {
+        let color = Self.color(from: Settings.shared.backgroundColor)
+        panel.backgroundColor = .clear
+        panel.alphaValue = expanded ? CGFloat(Settings.shared.opacity) : 0
+        browser.layer?.backgroundColor = color.cgColor
+        browser.layer?.cornerRadius = CGFloat(Settings.shared.cornerRadius)
+        browser.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        browser.layer?.setNeedsDisplay()
+        panel.updateShape()
+    }
+    private static func color(from hex: String) -> NSColor {
+        var value = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("#") { value.removeFirst() }
+        guard value.count == 6, let number = UInt32(value, radix: 16) else { return .black }
+        return NSColor(calibratedRed: CGFloat((number >> 16) & 255) / 255, green: CGFloat((number >> 8) & 255) / 255, blue: CGFloat(number & 255) / 255, alpha: 1)
     }
 }
 extension Notification.Name { static let hollowEscape = Notification.Name("HollowEscape") }

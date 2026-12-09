@@ -11,7 +11,9 @@ enum URLParser {
         if !text.contains(where: { $0.isWhitespace }) && (text.contains(":") || text.contains(".")) {
             return URL(string: "https://" + text) ?? URL(string: "http://" + text)
         }
-        let templates: [String: String] = ["Google":"https://www.google.com/search?q=", "DuckDuckGo":"https://duckduckgo.com/?q=", "Bing":"https://www.bing.com/search?q=", "Brave":"https://search.brave.com/search?q=", "Ecosia":"https://www.ecosia.org/search?q="]
-        return URL(string: (templates[engine] ?? templates["Google"]!) + (text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""))
+        let templates: [String: String] = ["Google":"https://www.google.com/search?q=%@", "DuckDuckGo":"https://duckduckgo.com/?q=%@", "Bing":"https://www.bing.com/search?q=%@"]
+        let template = engine == "Custom" ? Settings.shared.customSearchURL : (templates[engine] ?? templates["Google"]!)
+        let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        return URL(string: template.replacingOccurrences(of: "%@", with: encoded))
     }
 }
