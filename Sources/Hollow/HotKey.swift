@@ -18,7 +18,7 @@ final class HotKey {
     @objc private func changed() { if let reference { UnregisterEventHotKey(reference); self.reference = nil }; register() }
     private func register() {
         guard Settings.shared.hotkeyEnabled else { return }
-        var id = EventHotKeyID(signature: OSType(0x484F4C4C), id: 1)
+        let id = EventHotKeyID(signature: OSType(0x484F4C4C), id: 1)
         RegisterEventHotKey(UInt32(kVK_Space), UInt32(optionKey), id, GetApplicationEventTarget(), 0, &reference)
     }
     deinit { if let reference { UnregisterEventHotKey(reference) }; if let handler { RemoveEventHandler(handler) } }

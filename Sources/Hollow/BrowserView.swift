@@ -193,7 +193,9 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
     private static func makeConfiguration(persistCookies: Bool, handler: WKScriptMessageHandler?) -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = persistCookies ? .default() : .nonPersistent()
-        config.preferences.isElementFullscreenEnabled = false
+        if #available(macOS 12.3, *) {
+            config.preferences.isElementFullscreenEnabled = false
+        }
         let controller = WKUserContentController()
         let script = WKUserScript(source: fullscreenScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         controller.addUserScript(script)
