@@ -7,9 +7,22 @@ final class HoverMonitor {
     private var timer: Timer?
     init(controller: PanelController) {
         self.controller = controller
-        global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak controller] event in controller?.hover(NSEvent.mouseLocation) }
-        local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak controller] event in controller?.hover(NSEvent.mouseLocation); return event }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.18, repeats: true) { [weak controller] _ in controller?.hover(NSEvent.mouseLocation) }
+        global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak controller] _ in
+            let point = NSEvent.mouseLocation
+            controller?.hover(point)
+            controller?.pointerMoved(point)
+        }
+        local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak controller] event in
+            let point = NSEvent.mouseLocation
+            controller?.hover(point)
+            controller?.pointerMoved(point)
+            return event
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.18, repeats: true) { [weak controller] _ in
+            let point = NSEvent.mouseLocation
+            controller?.hover(point)
+            controller?.pointerMoved(point)
+        }
     }
     deinit { if let global { NSEvent.removeMonitor(global) }; if let local { NSEvent.removeMonitor(local) }; timer?.invalidate() }
 }

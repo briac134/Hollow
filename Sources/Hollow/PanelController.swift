@@ -36,7 +36,7 @@ final class PanelController {
         browser.alphaValue = 0.01
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKey()
-        if browser.webView.url == nil { browser.loadHome() }
+        if browser.webView.url == nil || browser.webView.url?.absoluteString == "about:blank" { browser.loadHome() }
         browser.needsLayout = true
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.36
@@ -66,7 +66,7 @@ final class PanelController {
         })
     }
     func hover(_ point: NSPoint) {
-        guard Settings.shared.hoverEnabled, !expanded else { return }
+        guard Settings.shared.hoverEnabled, !expanded, !browser.isInElementFullscreen else { return }
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         if NotchGeometry.rect(on: screen).insetBy(dx: -Settings.shared.tolerance, dy: -Settings.shared.tolerance).contains(point) {
             DispatchQueue.main.asyncAfter(deadline: .now() + Settings.shared.hoverDelay) { [weak self] in
@@ -75,6 +75,11 @@ final class PanelController {
                 self.open()
             }
         }
+    }
+    func pointerMoved(_ point: NSPoint) {
+        guard expanded, Settings.shared.hideOnMouseExit, !browser.isInElementFullscreen,
+              !panel.frame.contains(point) else { return }
+        browser.pointerMovedOutsidePanel()
     }
     func pin() { pinned = true }
     @objc private func closePanel() { close() }

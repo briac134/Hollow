@@ -1,14 +1,19 @@
 import AppKit
 import WebKit
 
+private final class FlippedDocumentView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var controls: [String: NSControl] = [:]
 
     func show() {
         if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
-        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 700), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         w.title = "Hollow Settings"
+        w.minSize = CGSize(width: 520, height: 420)
         w.center()
         w.isReleasedWhenClosed = false
         w.delegate = self
@@ -17,7 +22,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         root.orientation = .vertical
         root.alignment = .leading
         root.spacing = 14
-        root.edgeInsets = NSEdgeInsets(top: 24, left: 28, bottom: 28, right: 28)
+        root.edgeInsets = NSEdgeInsets(top: 24, left: 0, bottom: 28, right: 0)
         root.translatesAutoresizingMaskIntoConstraints = false
         let heading = NSTextField(labelWithString: "Settings")
         heading.font = .systemFont(ofSize: 24, weight: .semibold)
@@ -54,15 +59,22 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        scroll.documentView = root
+        let document = FlippedDocumentView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(root)
+        scroll.documentView = document
         scroll.translatesAutoresizingMaskIntoConstraints = false
         w.contentView = scroll
         NSLayoutConstraint.activate([
-            root.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-            root.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
-            root.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-            root.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            root.bottomAnchor.constraint(equalTo: scroll.contentView.bottomAnchor)
+            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            root.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 28),
+            root.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -28),
+            root.topAnchor.constraint(equalTo: document.topAnchor, constant: 24),
+            root.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -28),
+            root.widthAnchor.constraint(equalTo: document.widthAnchor, constant: -56)
         ])
         window = w
         w.makeKeyAndOrderFront(nil)
@@ -86,7 +98,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let label = NSTextField(labelWithString: "\(title) · \(String(format: "%.2g", value))")
         let slider = NSSlider(value: value, minValue: min, maxValue: max, target: self, action: #selector(sliderChanged(_:)))
         slider.identifier = NSUserInterfaceItemIdentifier(key)
-        slider.widthAnchor.constraint(equalToConstant: 460).isActive = true
+        slider.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -56).isActive = true
         stack.addArrangedSubview(label)
         stack.addArrangedSubview(slider)
         controls[key] = slider
@@ -96,7 +108,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let label = NSTextField(labelWithString: title)
         let field = NSTextField(string: value)
         field.placeholderString = placeholder
-        field.widthAnchor.constraint(equalToConstant: 460).isActive = true
+        field.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -56).isActive = true
         stack.addArrangedSubview(label)
         stack.addArrangedSubview(field)
         controls[key] = field

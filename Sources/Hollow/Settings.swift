@@ -17,7 +17,7 @@ final class Settings {
     var clickToPin: Bool { get { defaults.object(forKey: "clickToPin") as? Bool ?? true } set { defaults.set(newValue, forKey: "clickToPin"); changed() } }
     var persistCookies: Bool { get { defaults.object(forKey: "persistCookies") as? Bool ?? true } set { defaults.set(newValue, forKey: "persistCookies"); changed() } }
     var hoverDelay: Double { get { defaults.object(forKey: "hoverDelay") as? Double ?? 0.15 } set { defaults.set(newValue, forKey: "hoverDelay"); changed() } }
-    var hideDelay: Double { get { defaults.object(forKey: "hideDelay") as? Double ?? 0.8 } set { defaults.set(newValue, forKey: "hideDelay"); changed() } }
+    var hideDelay: Double { get { defaults.object(forKey: "hideDelay") as? Double ?? 0.3 } set { defaults.set(newValue, forKey: "hideDelay"); changed() } }
     var tolerance: Double { get { defaults.object(forKey: "tolerance") as? Double ?? 16 } set { defaults.set(newValue, forKey: "tolerance"); changed() } }
     var panelWidth: Double { get { defaults.object(forKey: "panelWidth") as? Double ?? 680 } set { defaults.set(newValue, forKey: "panelWidth"); changed() } }
     var panelHeight: Double { get { defaults.object(forKey: "panelHeight") as? Double ?? 440 } set { defaults.set(newValue, forKey: "panelHeight"); changed() } }
@@ -26,7 +26,7 @@ final class Settings {
     var backgroundColor: String { get { defaults.string(forKey: "backgroundColor") ?? "#000000" } set { defaults.set(newValue, forKey: "backgroundColor"); changed() } }
     var searchEngine: String { get { defaults.string(forKey: "searchEngine") ?? "Google" } set { defaults.set(newValue, forKey: "searchEngine"); changed() } }
     var customSearchURL: String { get { defaults.string(forKey: "customSearchURL") ?? "https://www.google.com/search?q=%@" } set { defaults.set(newValue, forKey: "customSearchURL"); changed() } }
-    var homePage: String { get { defaults.string(forKey: "homePage") ?? "about:blank" } set { defaults.set(newValue, forKey: "homePage"); changed() } }
+    var homePage: String { get { defaults.string(forKey: "homePage") ?? "https://www.google.com" } set { defaults.set(newValue, forKey: "homePage"); changed() } }
     var javaScript: Bool { get { defaults.object(forKey: "javaScript") as? Bool ?? true } set { defaults.set(newValue, forKey: "javaScript"); changed() } }
     private func changed() { NotificationCenter.default.post(name: .hollowSettingsChanged, object: self) }
 }
